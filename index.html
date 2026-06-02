@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>再来一球</title>
+  <style>
+    :root {
+      --ink: #f5f0e7;
+      --muted: rgba(245, 240, 231, .72);
+      --line: rgba(245, 240, 231, .18);
+      --court: #4e786f;
+      --court-dark: #335a53;
+      --clay: #b9633d;
+      --sun: #e4bd75;
+      --green: #c7d85a;
+      --red: #d86e57;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      background: #161a18;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+      letter-spacing: 0;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, .08);
+      color: var(--ink);
+      border-radius: 7px;
+      min-height: 38px;
+      padding: 0 13px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover { background: rgba(255, 255, 255, .14); }
+    button.primary { background: #d8e36c; color: #18201b; border-color: transparent; font-weight: 700; }
+
+    .game {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      background:
+        radial-gradient(circle at 74% 8%, rgba(228, 189, 117, .24), transparent 26%),
+        linear-gradient(180deg, #28352f 0%, #151918 100%);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 760;
+      line-height: 1.1;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 4px;
+    }
+
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .stat {
+      min-width: 82px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, .07);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .stat span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 0;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      padding: 18px;
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .notice {
+      width: min(520px, 92vw);
+      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(17, 22, 20, .72);
+      backdrop-filter: blur(14px);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .34);
+      pointer-events: auto;
+    }
+
+    .notice h2 {
+      margin: 0 0 9px;
+      font-size: 30px;
+      line-height: 1.1;
+    }
+
+    .notice p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px 14px;
+      border-top: 1px solid rgba(255, 255, 255, .08);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .keys {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    kbd {
+      display: inline-grid;
+      place-items: center;
+      min-width: 32px;
+      height: 30px;
+      padding: 0 8px;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, .09);
+      border-radius: 6px;
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .2);
+    }
+
+    @media (max-width: 720px) {
+      header { align-items: flex-start; flex-direction: column; }
+      .stats { justify-content: flex-start; }
+      .stat { min-width: 72px; }
+      .controls { align-items: flex-start; flex-direction: column; }
+      .notice h2 { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="game">
+    <header>
+      <div>
+        <h1>再来一球</h1>
+        <div class="sub">看球进击球区再出手。太早、太晚，都会让这一下午断掉。</div>
+      </div>
+      <div class="stats" aria-label="比赛状态">
+        <div class="stat"><strong id="score">0</strong><span>分数</span></div>
+        <div class="stat"><strong id="rally">0</strong><span>连续</span></div>
+        <div class="stat"><strong id="stamina">100</strong><span>体能</span></div>
+        <div class="stat"><strong id="time">60</strong><span>秒</span></div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="court" aria-label="再来一球网页游戏"></canvas>
+      <div id="overlay" class="overlay">
+        <section class="notice">
+          <h2>午后还没结束</h2>
+          <p>球飞进你身前的金色击球区时按 <strong>空格</strong> 或 <strong>点击屏幕</strong>。越接近中心，回球越稳。连续命中会加分，体能耗尽或时间结束后收拍。</p>
+          <button id="startBtn" class="primary">开始练习</button>
+        </section>
+      </div>
+    </main>
+
+    <footer class="controls">
+      <div class="keys"><kbd>Space</kbd><span>击球</span><kbd>R</kbd><span>重开</span></div>
+      <div>电影感小玩法：赢不赢不重要，重要的是还能不能把下一球接住。</div>
+    </footer>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("court");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const rallyEl = document.getElementById("rally");
+    const staminaEl = document.getElementById("stamina");
+    const timeEl = document.getElementById("time");
+    const overlay = document.getElementById("overlay");
+    const startBtn = document.getElementById("startBtn");
+
+    const game = {
+      running: false,
+      over: false,
+      score: 0,
+      rally: 0,
+      bestRally: 0,
+      stamina: 100,
+      time: 60,
+      last: 0,
+      shake: 0,
+      message: "",
+      messageT: 0,
+      balls: [],
+      particles: [],
+      nextBall: 0,
+      playerX: .5,
+      opponentX: .5,
+      heat: 0
+    };
+
+    function resize() {
+      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function reset() {
+      game.running = false;
+      game.over = false;
+      game.score = 0;
+      game.rally = 0;
+      game.bestRally = 0;
+      game.stamina = 100;
+      game.time = 60;
+      game.last = performance.now();
+      game.shake = 0;
+      game.message = "";
+      game.messageT = 0;
+      game.balls = [];
+      game.particles = [];
+      game.nextBall = .4;
+      game.playerX = .5;
+      game.opponentX = .5;
+      game.heat = 0;
+      updateHud();
+      showStart();
+    }
+
+    function start() {
+      reset();
+      overlay.hidden = true;
+      game.running = true;
+      game.last = performance.now();
+    }
+
+    function showStart() {
+      overlay.hidden = false;
+      overlay.querySelector("h2").textContent = game.over ? "收拍" : "午后还没结束";
+      overlay.querySelector("p").innerHTML = game.over
+        ? `最后得分 <strong>${game.score}</strong>，最长连续 <strong>${game.bestRally}</strong>。再来一局，看看这次能不能多撑几拍。`
+        : `球飞进你身前的金色击球区时按 <strong>空格</strong> 或 <strong>点击屏幕</strong>。越接近中心，回球越稳。连续命中会加分，体能耗尽或时间结束后收拍。`;
+      startBtn.textContent = game.over ? "再来一局" : "开始练习";
+    }
+
+    function updateHud() {
+      scoreEl.textContent = game.score;
+      rallyEl.textContent = game.rally;
+      staminaEl.textContent = Math.max(0, Math.round(game.stamina));
+      timeEl.textContent = Math.max(0, Math.ceil(game.time));
+    }
+
+    function spawnBall() {
+      const side = Math.random() < .5 ? -1 : 1;
+      const target = .34 + Math.random() * .32;
+      game.opponentX = target;
+      game.balls.push({
+        x: .5 + side * (.18 + Math.random() * .18),
+        y: .23,
+        vx: (target - .5) * .15,
+        vy: .45 + Math.random() * .08 + game.rally * .003,
+        z: 1,
+        target,
+        hit: false,
+        age: 0
+      });
+      game.nextBall = Math.max(.48, 1.15 - game.rally * .02);
+    }
+
+    function strike() {
+      if (!game.running) return;
+      const zoneY = .79;
+      const ball = game.balls.find(b => !b.hit && b.y > .61 && b.y < .94);
+      if (!ball) {
+        miss("太早");
+        return;
+      }
+      const timing = Math.abs(ball.y - zoneY);
+      if (timing < .045) {
+        hit(ball, "漂亮", 3);
+      } else if (timing < .095) {
+        hit(ball, "接住了", 2);
+      } else if (timing < .15) {
+        hit(ball, "勉强", 1);
+      } else {
+        miss(ball.y < zoneY ? "早了" : "晚了");
+        ball.hit = true;
+      }
+    }
+
+    function hit(ball, text, power) {
+      ball.hit = true;
+      game.rally += 1;
+      game.bestRally = Math.max(game.bestRally, game.rally);
+      game.score += power * 10 + Math.min(80, game.rally * 2);
+      game.stamina = Math.max(0, game.stamina - (power === 3 ? 2.5 : 4.5));
+      game.playerX = ball.x;
+      game.message = text;
+      game.messageT = .75;
+      game.shake = power === 3 ? 3 : 1.5;
+      addParticles(ball.x, ball.y, power);
+      game.nextBall = Math.max(.38, .95 - game.rally * .018);
+    }
+
+    function miss(text) {
+      game.rally = 0;
+      game.stamina = Math.max(0, game.stamina - 11);
+      game.message = text;
+      game.messageT = .8;
+      game.shake = 5;
+    }
+
+    function addParticles(x, y, power) {
+      for (let i = 0; i < 10 + power * 5; i++) {
+        game.particles.push({
+          x, y,
+          vx: (Math.random() - .5) * .28,
+          vy: (Math.random() - .7) * .22,
+          life: .35 + Math.random() * .35
+        });
+      }
+    }
+
+    function tick(now) {
+      const dt = Math.min(.033, (now - game.last) / 1000 || .016);
+      game.last = now;
+      if (game.running) update(dt);
+      draw();
+      requestAnimationFrame(tick);
+    }
+
+    function update(dt) {
+      game.time -= dt;
+      game.nextBall -= dt;
+      game.heat += dt;
+      game.shake = Math.max(0, game.shake - dt * 12);
+      game.messageT = Math.max(0, game.messageT - dt);
+      if (game.nextBall <= 0 && game.balls.filter(ball => !ball.hit).length < 1) spawnBall();
+
+      for (const ball of game.balls) {
+        ball.age += dt;
+        if (!ball.hit) {
+          ball.y += ball.vy * dt;
+          ball.x += ball.vx * dt;
+          ball.z = 1 - Math.sin(Math.min(1, ball.y) * Math.PI) * .34;
+          if (ball.y > 1.05) {
+            ball.hit = true;
+            miss("漏了");
+          }
+        } else {
+          ball.y -= (.58 + game.rally * .002) * dt;
+          ball.x += (game.opponentX - ball.x) * dt * 1.8;
+          ball.z = .65 + Math.sin(ball.age * 8) * .18;
+        }
+      }
+      game.balls = game.balls.filter(ball => ball.y > -.12 && ball.y < 1.14);
+
+      for (const p of game.particles) {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      game.particles = game.particles.filter(p => p.life > 0);
+
+      if (game.stamina <= 0 || game.time <= 0) {
+        game.running = false;
+        game.over = true;
+        showStart();
+      }
+      updateHud();
+    }
+
+    function courtPoint(nx, ny) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const topW = w * .34;
+      const bottomW = w * .86;
+      const topY = h * .08;
+      const bottomY = h * .94;
+      const y = topY + (bottomY - topY) * ny;
+      const width = topW + (bottomW - topW) * ny;
+      const x = w / 2 + (nx - .5) * width;
+      return [x, y];
+    }
+
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const sx = (Math.random() - .5) * game.shake;
+      const sy = (Math.random() - .5) * game.shake;
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.translate(sx, sy);
+      drawBackground(w, h);
+      drawCourt(w, h);
+      drawPlayer(game.opponentX, .21, false);
+      drawNet(w, h);
+      drawPlayer(game.playerX, .82, true);
+      drawBalls();
+      drawParticles();
+      drawMessage(w, h);
+      ctx.restore();
+      drawVignette(w, h);
+    }
+
+    function drawBackground(w, h) {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#50615a");
+      g.addColorStop(.38, "#34443e");
+      g.addColorStop(1, "#18201d");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "rgba(226, 178, 99, .17)";
+      for (let i = 0; i < 7; i++) {
+        const y = (i * 41 + game.heat * 18) % (h * .55);
+        ctx.fillRect(0, y, w, 1);
+      }
+
+      ctx.fillStyle = "rgba(245, 240, 231, .08)";
+      ctx.fillRect(w * .08, h * .06, w * .14, h * .26);
+      ctx.fillRect(w * .75, h * .05, w * .1, h * .22);
+      ctx.fillStyle = "rgba(20, 24, 22, .34)";
+      ctx.fillRect(0, h * .27, w, h * .09);
+    }
+
+    function drawCourt(w, h) {
+      const c1 = courtPoint(.07, .02);
+      const c2 = courtPoint(.93, .02);
+      const c3 = courtPoint(.96, .98);
+      const c4 = courtPoint(.04, .98);
+      ctx.fillStyle = "#4b746c";
+      ctx.beginPath();
+      ctx.moveTo(...c1);
+      ctx.lineTo(...c2);
+      ctx.lineTo(...c3);
+      ctx.lineTo(...c4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(245,240,231,.7)";
+      ctx.lineWidth = 2;
+      drawLine(.1, .08, .9, .08);
+      drawLine(.08, .95, .92, .95);
+      drawLine(.17, .08, .13, .95);
+      drawLine(.83, .08, .87, .95);
+      drawLine(.5, .08, .5, .95);
+      drawLine(.18, .45, .82, .45);
+      drawLine(.14, .72, .86, .72);
+
+      const zone = courtPoint(.5, .79);
+      const zoneW = w * .34;
+      ctx.fillStyle = "rgba(228, 189, 117, .22)";
+      ctx.strokeStyle = "rgba(228, 189, 117, .8)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(zone[0] - zoneW / 2, zone[1] - 24, zoneW, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(205,216,90,.9)";
+      for (const [x, y] of [[.22,.88],[.76,.74],[.68,.32],[.34,.57],[.58,.92],[.81,.52]]) {
+        const p = courtPoint(x, y);
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], 4 + y * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawLine(x1, y1, x2, y2) {
+      const a = courtPoint(x1, y1);
+      const b = courtPoint(x2, y2);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+
+    function drawNet(w, h) {
+      const left = courtPoint(.12, .5);
+      const right = courtPoint(.88, .5);
+      ctx.strokeStyle = "rgba(235,235,220,.82)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(left[0], left[1]);
+      ctx.lineTo(right[0], right[1]);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(20,25,22,.45)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 22; i++) {
+        const t = i / 22;
+        const x = left[0] + (right[0] - left[0]) * t;
+        ctx.beginPath();
+        ctx.moveTo(x, left[1] - 18);
+        ctx.lineTo(x, left[1] + 18);
+        ctx.stroke();
+      }
+    }
+
+    function drawPlayer(nx, ny, near) {
+      const p = courtPoint(nx, ny);
+      const s = near ? 1.1 + ny * .6 : .72;
+      ctx.save();
+      ctx.translate(p[0], p[1]);
+      ctx.scale(s, s);
+      ctx.strokeStyle = near ? "#f5f0e7" : "rgba(245,240,231,.75)";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.fillStyle = near ? "#f5f0e7" : "rgba(245,240,231,.75)";
+      ctx.beginPath();
+      ctx.arc(0, -30, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -20);
+      ctx.lineTo(0, 8);
+      ctx.moveTo(0, -8);
+      ctx.lineTo(near ? -20 : 17, near ? 4 : -1);
+      ctx.moveTo(0, 7);
+      ctx.lineTo(-10, 28);
+      ctx.moveTo(0, 8);
+      ctx.lineTo(12, 28);
+      ctx.stroke();
+      ctx.strokeStyle = "#d8e36c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(near ? -20 : 17, near ? 4 : -1);
+      ctx.lineTo(near ? -34 : 31, near ? -6 : -10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(near ? -39 : 36, near ? -10 : -14, 8, 12, -.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawBalls() {
+      for (const ball of game.balls) {
+        const p = courtPoint(ball.x, ball.y);
+        const r = 5 + ball.y * 10 * ball.z;
+        ctx.fillStyle = "rgba(0,0,0,.18)";
+        ctx.beginPath();
+        ctx.ellipse(p[0] + 8, p[1] + r * 1.8, r * 1.1, r * .34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d8e36c";
+        ctx.beginPath();
+        ctx.arc(p[0], p[1] - r * (1 - ball.z), r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p[0] - r * .1, p[1] - r * (1 - ball.z), r * .62, -1.1, 1.1);
+        ctx.stroke();
+      }
+    }
+
+    function drawParticles() {
+      ctx.fillStyle = "rgba(245,240,231,.75)";
+      for (const p of game.particles) {
+        const point = courtPoint(p.x, p.y);
+        ctx.globalAlpha = Math.max(0, p.life * 2);
+        ctx.fillRect(point[0], point[1], 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawMessage(w, h) {
+      if (game.messageT <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, game.messageT * 2);
+      ctx.fillStyle = game.message === "漂亮" ? "#d8e36c" : "#f5f0e7";
+      ctx.font = "700 34px Microsoft YaHei, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(game.message, w / 2, h * .2);
+      ctx.restore();
+    }
+
+    function drawVignette(w, h) {
+      const g = ctx.createRadialGradient(w / 2, h * .55, h * .1, w / 2, h * .55, h * .75);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,.42)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    startBtn.addEventListener("click", start);
+    window.addEventListener("resize", resize);
+    window.addEventListener("keydown", event => {
+      if (event.code === "Space") {
+        event.preventDefault();
+        strike();
+      }
+      if (event.key.toLowerCase() === "r") start();
+    });
+    canvas.addEventListener("pointerdown", strike);
+
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+        this.beginPath();
+        this.moveTo(x + r, y);
+        this.lineTo(x + w - r, y);
+        this.quadraticCurveTo(x + w, y, x + w, y + r);
+        this.lineTo(x + w, y + h - r);
+        this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        this.lineTo(x + r, y + h);
+        this.quadraticCurveTo(x, y + h, x, y + h - r);
+        this.lineTo(x, y + r);
+        this.quadraticCurveTo(x, y, x + r, y);
+      };
+    }
+
+    resize();
+    reset();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
